@@ -26,8 +26,11 @@ type Config struct {
 	// TrustedProxies are the proxy addresses whose X-Forwarded-For is believed. Anything else
 	// connecting directly is identified by its own address.
 	TrustedProxies []string
-	ResendAPIKey   string
-	MailFrom       string
+	// BootstrapAdminEmail names the account (registered and verified) made admin on startup while
+	// there is no admin yet. It does nothing once an admin exists.
+	BootstrapAdminEmail string
+	ResendAPIKey        string
+	MailFrom            string
 	// SMTP, when SMTPHost is set, takes precedence over Resend. SMTPPort defaults to 587
 	// (STARTTLS); 465 uses implicit TLS.
 	SMTPHost     string
@@ -120,6 +123,7 @@ func Load() Config {
 		AuthCookieName:      getEnv("AUTH_COOKIE_NAME", "mq_access_token"),
 		AuthDevMode:         getEnv("AUTH_DEV_MODE", "false") == "true",
 		TrustedProxies:      parseTrustedProxies(getEnv("TRUSTED_PROXIES", "")),
+		BootstrapAdminEmail: getEnv("BOOTSTRAP_ADMIN_EMAIL", ""),
 		ResendAPIKey:        getEnv("RESEND_API_KEY", ""),
 		MailFrom:            mailFrom,
 		SMTPHost:            getEnv("SMTP_HOST", ""),

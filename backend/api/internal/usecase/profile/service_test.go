@@ -244,6 +244,53 @@ func TestService_UpdateArtist_takedownSetsHoldAndApprovalReleasesIt(t *testing.T
 	assist.Equal(t, false, saved.ModerationHold)
 }
 
+func TestService_AdminUpdate_takedownSetsHoldAndApprovalReleasesIt(t *testing.T) {
+	id := uuid.New()
+	current := domain.ArtistProfile{ID: id, Status: domain.ProfileStatusApproved}
+	repo := &mockProfileRepo{
+		getByID: func(ctx context.Context, _ uuid.UUID) (*domain.ArtistProfile, error) { c := current; return &c, nil },
+		save: func(ctx context.Context, p domain.ArtistProfile) (*domain.ArtistProfile, error) {
+			current = p
+			return &p, nil
+		},
+	}
+	svc := NewService(repo, nil, nil)
+	draft, approved := domain.ProfileStatusDraft, domain.ProfileStatusApproved
+
+	_, err := svc.AdminUpdate(context.Background(), id, &draft, nil)
+	assist.NoError(t, err)
+	assist.Equal(t, true, current.ModerationHold)
+
+	featured := true
+	_, err = svc.AdminUpdate(context.Background(), id, nil, &featured)
+	assist.NoError(t, err)
+	assist.Equal(t, true, current.ModerationHold)
+
+	_, err = svc.AdminUpdate(context.Background(), id, &approved, nil)
+	assist.NoError(t, err)
+	assist.Equal(t, false, current.ModerationHold)
+}
+
+func TestService_AdminUpdateContent_takedownSetsHold(t *testing.T) {
+	id := uuid.New()
+	current := domain.ArtistProfile{ID: id, Slug: "artist", Handle: "artist", DisplayName: "Artist", Status: domain.ProfileStatusApproved}
+	same := func() (*domain.ArtistProfile, error) { c := current; return &c, nil }
+	repo := &mockProfileRepo{
+		getByID:     func(ctx context.Context, _ uuid.UUID) (*domain.ArtistProfile, error) { return same() },
+		getBySlug:   func(ctx context.Context, _ string) (*domain.ArtistProfile, error) { return same() },
+		getByHandle: func(ctx context.Context, _ string) (*domain.ArtistProfile, error) { return same() },
+		save: func(ctx context.Context, p domain.ArtistProfile) (*domain.ArtistProfile, error) {
+			current = p
+			return &p, nil
+		},
+	}
+	svc := NewService(repo, nil, nil)
+
+	_, err := svc.AdminUpdateContent(context.Background(), id, domain.AdminArtistWrite{Status: domain.ProfileStatusDraft})
+	assist.NoError(t, err)
+	assist.Equal(t, true, current.ModerationHold)
+}
+
 // stubSanitizer stands in for the real one: it tags what it was given, so a test can tell the
 // stored value came from the sanitizer, and reports `text` as the visible text.
 type stubSanitizer struct{ text func(string) string }

@@ -98,19 +98,25 @@ func (s *Service) GetArtistByUserID(ctx context.Context, userID uuid.UUID) (*dom
 }
 
 func (s *Service) UpdateArtist(ctx context.Context, p domain.ArtistProfile) (*domain.ArtistProfile, error) {
-	// This is the editor path. Taking a live profile down puts a hold on it so the artist cannot
-	// simply publish it again; an editor approving it releases the hold.
+	// This is the editor path.
 	if current, err := s.profiles.GetArtistByID(ctx, p.ID); err == nil {
-		switch {
-		case p.Status == domain.ProfileStatusApproved:
-			p.ModerationHold = false
-		case current.Status == domain.ProfileStatusApproved:
-			p.ModerationHold = true
-		default:
-			p.ModerationHold = current.ModerationHold
-		}
+		p.ModerationHold = holdAfterEditorChange(*current, p.Status)
 	}
 	return s.profiles.SaveArtist(ctx, p)
+}
+
+// holdAfterEditorChange is a profile's moderation hold once an editor has set its status. Taking a
+// live profile down puts a hold on it so the artist cannot simply publish it again; an editor
+// approving it releases the hold.
+func holdAfterEditorChange(current domain.ArtistProfile, status domain.ProfileStatus) bool {
+	switch {
+	case status == domain.ProfileStatusApproved:
+		return false
+	case current.Status == domain.ProfileStatusApproved:
+		return true
+	default:
+		return current.ModerationHold
+	}
 }
 
 func (s *Service) UpdateOwnProfile(ctx context.Context, userID uuid.UUID, update domain.OwnProfileUpdate) (*domain.ArtistProfile, error) {
@@ -262,6 +268,7 @@ func (s *Service) AdminUpdate(ctx context.Context, id uuid.UUID, status *domain.
 	}
 	updated := *current
 	if status != nil {
+		updated.ModerationHold = holdAfterEditorChange(*current, *status)
 		updated.Status = *status
 		now := time.Now().UTC()
 		if *status == domain.ProfileStatusApproved {
@@ -319,6 +326,7 @@ func (s *Service) applyAdminWrite(ctx context.Context, current *domain.ArtistPro
 	}
 	updated.Social = write.Social
 	if write.Status != "" {
+		updated.ModerationHold = holdAfterEditorChange(*current, write.Status)
 		updated.Status = write.Status
 		now := time.Now().UTC()
 		if write.Status == domain.ProfileStatusApproved {

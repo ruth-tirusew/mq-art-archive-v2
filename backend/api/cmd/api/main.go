@@ -169,6 +169,15 @@ func main() {
 		cfg.WebAppURL,
 		emailVerificationRepo,
 	)
+	if cfg.BootstrapAdminEmail != "" {
+		// A failure here is logged, not fatal: the API is still useful, and the usual cause (the
+		// account isn't registered or verified yet) is fixed by doing that and restarting.
+		if promoted, err := authuc.BootstrapAdmin(ctx, userRepo, cfg.BootstrapAdminEmail); err != nil {
+			log.Printf("bootstrap admin: %v", err)
+		} else if promoted {
+			log.Printf("bootstrap admin: %s is now an admin", cfg.BootstrapAdminEmail)
+		}
+	}
 	onboardingSvc := onboardinguc.NewService(onboardingRepo, userRepo, profileRepo, institutionRepo,
 		onboardinguc.WithMailer(mailer, cfg.WebAppURL),
 		onboardinguc.WithInvites(postgres.NewInviteRepository(pool)),

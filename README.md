@@ -153,12 +153,13 @@ FRS onboarding test: [`docs/frs-onboarding-test.md`](docs/frs-onboarding-test.md
 
 1. Configure Google OAuth credentials and redirect URI `http://localhost:8080/api/v1/auth/google/callback`.
 2. Copy `.env.example` → `.env` and set secrets.
-3. `make migrate` seeds dev admin `admin@mq.local` / `admin123`.
+3. Create the first admin: register and verify an account in the web app, set `BOOTSTRAP_ADMIN_EMAIL` to its address, and restart the API. It is promoted only while no admin exists; after that, manage roles in Admin → Users. (No users are seeded; in development the verification link is printed in the API log.)
 
 | Variable | Purpose |
 |----------|---------|
 | `APP_ENV` | `production` enables strict config validation |
 | `JWT_SECRET` | Signs access tokens and OAuth state |
+| `BOOTSTRAP_ADMIN_EMAIL` | Optional. A registered, verified account made admin on startup while there is no admin yet; ignored once one exists |
 | `AUTH_DEV_MODE` | Default `false`. When `true`, anyone who sends an `X-User-ID` header is logged in as that user. Local and test use only; never set on a reachable server |
 | `CLOUDINARY_*` | Pilot media uploads |
 | `PUBLIC_API_URL` | Required by web/admin for all product content. |

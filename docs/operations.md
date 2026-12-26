@@ -43,6 +43,10 @@ artist profiles, events, artist invites, the questionnaire). **Admins** can also
 change the scrape and Telegram settings. The split is enforced by the API, not just hidden in the UI: those routes sit in a
 separate admin-only group in `router.go`, so add a new admin route to the group that matches who should use it.
 
+**The first admin.** A fresh database has no users. Register and verify an account in the web app, set
+`BOOTSTRAP_ADMIN_EMAIL` to that address and restart the API: it is made admin on startup, but only while no admin exists, so
+leaving the variable set afterwards does nothing. If the account isn't registered or verified yet the API logs why and starts anyway.
+
 An admin makes a moderator in either of two ways:
 
 - **Promote an account that already exists:** Admin → Users, change the person's role to *Moderator*.

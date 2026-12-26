@@ -26,6 +26,8 @@ export interface ArtistProfile {
   years_active?: string;
   portrait_url?: string;
   featured?: boolean;
+  /** An editor took the profile down, so the artist can't publish it again until an editor does. */
+  moderation_hold?: boolean;
   influences?: string[];
   in_residence?: boolean;
   residency_place?: string;

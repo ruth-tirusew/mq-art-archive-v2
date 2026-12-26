@@ -51,7 +51,9 @@
 	});
 
 	const isPublic = $derived(profile?.status === 'approved');
-	const firstRun = $derived(!isPublic && posts.length === 0 && !postsFailed);
+	// Approval puts the profile live with the portrait and works from the application; the bio is
+	// the one thing still the artist's to add, so its absence marks someone just getting started.
+	const firstRun = $derived(Boolean(profile) && !profile?.bio);
 	const publishReady = $derived(Boolean(profile?.bio) && Boolean(profile?.portrait_url));
 
 	const checklist = $derived.by(() => {
@@ -120,11 +122,38 @@
 
 		{#if profile.moderation_hold}
 			<ModerationHoldNotice class="mt-8" />
+		{:else if isPublic && firstRun}
+			<div class="mt-8 rounded-sm border border-accent/40 bg-accent/5 p-6">
+				<p class="font-display text-xl text-foreground">You're approved, and your profile is live</p>
+				<p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+					The works you applied with are on your public page. A couple of things to make it yours:
+				</p>
+				<ol class="mt-4 space-y-3 text-sm">
+					<li class="flex items-start gap-3">
+						<span class={profile.portrait_url && profile.bio ? 'text-accent' : 'text-muted-foreground'}>
+							{profile.portrait_url && profile.bio ? '●' : '1'}
+						</span>
+						<span>
+							<a href="/studio/profile" class="text-foreground underline underline-offset-4">
+								{profile.portrait_url ? 'Add a short bio' : 'Add a portrait and a short bio'}
+							</a>
+							<span class="block text-xs text-muted-foreground">
+								Your public page has no About section until you do.
+							</span>
+						</span>
+					</li>
+					<li class="flex items-start gap-3">
+						<span class="text-muted-foreground">2</span>
+						<span>
+							<a href="/studio/posts" class="text-foreground underline underline-offset-4">Add more work</a>
+							<span class="block text-xs text-muted-foreground">Whenever you like.</span>
+						</span>
+					</li>
+				</ol>
+			</div>
 		{:else if !isPublic}
 			<div class="mt-8 rounded-sm border border-accent/40 bg-accent/5 p-6">
-				<p class="font-display text-xl text-foreground">
-					{firstRun ? "You're approved — let's get you set up" : 'Your profile is still private'}
-				</p>
+				<p class="font-display text-xl text-foreground">Your profile is private</p>
 				<p class="mt-2 text-sm leading-relaxed text-muted-foreground">
 					Your profile is only visible to you for now. Three quick steps and you're live:
 				</p>

@@ -1,3 +1,4 @@
+import { isErrorKind } from '$lib/core/domain/errors';
 import type { AnswerInput } from '$lib/core/domain/questionnaire';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -16,6 +17,11 @@ export interface AutosaveOptions {
 	/** Quiet period after the last edit before saving. */
 	delayMs?: number;
 	onStatus?: (status: SaveStatus, error?: string) => void;
+	/**
+	 * The server refused this answer as invalid. It is dropped rather than retried (sending it again
+	 * would fail the same way) until the artist edits it.
+	 */
+	onRejected?: (key: string, message: string) => void;
 }
 
 /**
@@ -25,6 +31,9 @@ export interface AutosaveOptions {
  *  - Saves never overlap: edits made during a save are sent in the next round, not lost.
  *  - A failed save keeps its answers pending, so the next edit (or retry/flush) sends them again,
  *    unless the artist has typed something newer for that key, which then wins.
+ *  - The server saves a batch all or nothing, so when it refuses a batch as invalid each answer is
+ *    sent on its own: one bad answer never stops the others from saving. The bad one is reported
+ *    through onRejected and dropped.
  *  - flush() resolves true only when nothing is left unsaved.
  */
 export class AnswerAutosave {
@@ -74,20 +83,58 @@ export class AnswerAutosave {
 				const sent = new Map(this.pending);
 				this.pending.clear();
 				this.opts.onStatus?.('saving');
-				try {
-					await this.opts.save([...sent.values()], context);
-					this.opts.onStatus?.('saved');
-				} catch (err) {
+				const failed = await this.save(sent, context);
+				if (failed) {
 					// Put back what failed, unless a newer edit for the same key arrived meanwhile.
-					for (const [key, answer] of sent) if (!this.pending.has(key)) this.pending.set(key, answer);
-					this.opts.onStatus?.('error', err instanceof Error ? err.message : 'Could not save');
+					for (const [key, answer] of failed.unsaved) if (!this.pending.has(key)) this.pending.set(key, answer);
+					this.opts.onStatus?.('error', failed.error instanceof Error ? failed.error.message : 'Could not save');
 					return false;
 				}
+				this.opts.onStatus?.('saved');
 			}
 			return true;
 		})().finally(() => {
 			this.running = null;
 		});
 		return this.running;
+	}
+
+	/**
+	 * Saves one round. Resolves null when everything was either stored or refused as invalid (and
+	 * reported); otherwise the error and the answers still unsaved.
+	 */
+	private async save(
+		batch: Map<string, AnswerInput>,
+		context: SaveContext
+	): Promise<{ error: unknown; unsaved: Map<string, AnswerInput> } | null> {
+		try {
+			await this.opts.save([...batch.values()], context);
+			return null;
+		} catch (err) {
+			if (!isErrorKind(err, 'invalid')) return { error: err, unsaved: batch };
+			if (batch.size === 1) {
+				const [key] = batch.keys();
+				this.reject(key, err);
+				return null;
+			}
+		}
+		// The batch was refused as invalid: find the culprit(s) by saving each answer on its own.
+		const entries = [...batch];
+		for (let i = 0; i < entries.length; i++) {
+			const [key, answer] = entries[i];
+			try {
+				await this.opts.save([answer], context);
+			} catch (err) {
+				if (!isErrorKind(err, 'invalid')) return { error: err, unsaved: new Map(entries.slice(i)) };
+				this.reject(key, err);
+			}
+		}
+		return null;
+	}
+
+	private reject(key: string, err: unknown): void {
+		// A newer edit for this key is already queued and will be judged on its own.
+		if (this.pending.has(key)) return;
+		this.opts.onRejected?.(key, err instanceof Error && err.message ? err.message : 'This answer could not be saved.');
 	}
 }

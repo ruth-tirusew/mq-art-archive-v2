@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DomainError } from '$lib/core/domain/errors';
 import type { AnswerInput } from '$lib/core/domain/questionnaire';
 import { AnswerAutosave, type SaveStatus } from './answerAutosave';
 
@@ -134,5 +135,72 @@ describe('AnswerAutosave', () => {
 		auto.set(a('bio', 'x'));
 		await vi.advanceTimersByTimeAsync(800);
 		expect(save.mock.calls[0][1]).toEqual({});
+	});
+
+	describe('when the server refuses an answer as invalid', () => {
+		const invalid = (message: string) => new DomainError(message, 'invalid');
+		// Stands in for the API: a batch is saved all or nothing, and any "bad" body fails it.
+		const allOrNothing = () =>
+			vi.fn(async (answers: AnswerInput[]) => {
+				const bad = answers.find((x) => x.body.startsWith('bad'));
+				if (bad) throw invalid(`answer to "${bad.key}" is invalid`);
+			});
+
+		function setupRejecting(save: ReturnType<typeof vi.fn>) {
+			const rejected: Record<string, string> = {};
+			const statuses: SaveStatus[] = [];
+			const auto = new AnswerAutosave({
+				save,
+				delayMs: 800,
+				onStatus: (s) => statuses.push(s),
+				onRejected: (key, message) => (rejected[key] = message)
+			});
+			return { auto, rejected, statuses };
+		}
+
+		it('still saves the other answers, and reports only the bad one', async () => {
+			const save = allOrNothing();
+			const { auto, rejected, statuses } = setupRejecting(save);
+			auto.set(a('bio', 'fine'));
+			auto.set(a('site', 'bad link'));
+			auto.set(a('city', 'Addis'));
+
+			expect(await auto.flush()).toBe(true);
+			const stored = save.mock.calls.filter((c) => c[0].length === 1 && !c[0][0].body.startsWith('bad'));
+			expect(stored.map((c) => c[0][0].key).sort()).toEqual(['bio', 'city']);
+			expect(rejected).toEqual({ site: 'answer to "site" is invalid' });
+			expect(statuses.at(-1)).toBe('saved');
+			expect(auto.hasUnsaved).toBe(false);
+		});
+
+		it('does not resend a refused answer until it is edited', async () => {
+			const save = allOrNothing();
+			const { auto, rejected } = setupRejecting(save);
+			auto.set(a('site', 'bad link'));
+			await auto.flush();
+			expect(rejected.site).toBeDefined();
+			const calls = save.mock.calls.length;
+
+			auto.set(a('bio', 'fine'));
+			await auto.flush();
+			expect(save.mock.calls.slice(calls).map((c) => c[0].map((x: AnswerInput) => x.key))).toEqual([['bio']]);
+		});
+
+		it('keeps the rest pending when a non-validation failure interrupts the one-by-one saves', async () => {
+			const save = vi
+				.fn()
+				.mockRejectedValueOnce(invalid('batch refused'))
+				.mockRejectedValueOnce(new Error('offline'))
+				.mockResolvedValue(undefined);
+			const { auto, rejected, statuses } = setupRejecting(save);
+			auto.set(a('bio', 'one'));
+			auto.set(a('city', 'two'));
+
+			expect(await auto.flush()).toBe(false);
+			expect(statuses.at(-1)).toBe('error');
+			expect(rejected).toEqual({});
+			expect(await auto.flush()).toBe(true);
+			expect(save.mock.calls.at(-1)![0]).toEqual([a('bio', 'one'), a('city', 'two')]);
+		});
 	});
 });

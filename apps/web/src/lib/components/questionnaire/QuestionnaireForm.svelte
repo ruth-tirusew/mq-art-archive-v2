@@ -41,6 +41,8 @@
 	let showAll = $state(false);
 	let status = $state<SaveStatus>('idle');
 	let statusError = $state('');
+	/** Answers the server refused, by key, until the artist edits them. */
+	let rejected = $state<Record<string, string>>({});
 
 	const questionByKey = $derived(new Map(questions.map((q) => [q.key, q])));
 
@@ -49,11 +51,15 @@
 		onStatus: (s, err) => {
 			status = s;
 			statusError = err ?? '';
+		},
+		onRejected: (key, message) => {
+			rejected[key] = message;
+			touched[key] = true;
 		}
 	});
 
 	function problemFor(q: FormQuestion): string | null {
-		return answerProblem(q, values[q.key] ?? '');
+		return answerProblem(q, values[q.key] ?? '') ?? rejected[q.key] ?? null;
 	}
 
 	function errorFor(q: FormQuestion): string | undefined {
@@ -68,8 +74,9 @@
 	function change(q: FormQuestion, body: string) {
 		values[q.key] = body;
 		touched[q.key] = true;
-		// The server rejects a whole batch if one answer is invalid, so a bad answer stays local
-		// (and flagged) rather than stopping everything else from saving.
+		delete rejected[q.key];
+		// A bad answer the form can already spot stays local (and flagged) rather than being sent;
+		// anything else the server refuses comes back through onRejected.
 		if (problemFor(q)) return;
 		const format = formatFor(q);
 		const blank = isBlankAnswer(body, format);

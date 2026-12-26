@@ -84,7 +84,7 @@
     } else {
       confirm.ask({
         title: 'Unpublish this profile?',
-        description: 'The public artist page is hidden until you publish it again.',
+        description: 'The public artist page is hidden, and the artist can’t publish it again until an editor does.',
         confirmLabel: 'Unpublish',
         destructive: true,
         run: () => setStatus(status)
@@ -170,6 +170,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <StatusBadge status={artist.status} />
             {#if artist.featured}<Badge variant="secondary">Featured</Badge>{/if}
+            {#if artist.moderation_hold}<span title="Taken down by an editor. The artist can't publish it again until an editor does."><Badge variant="destructive">Held</Badge></span>{/if}
           </div>
           <CardTitle>@{artist.handle ?? artist.slug}</CardTitle>
           {#if artist.discipline}
